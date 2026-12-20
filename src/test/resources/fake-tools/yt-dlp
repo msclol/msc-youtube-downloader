@@ -1,0 +1,13 @@
+#!/bin/sh
+# Faux yt-dlp pour les tests : imite ses sorties sans réseau.
+case "$*" in
+  *--version*) echo "2099.01.01" ;;
+  *--dump-single-json*)
+    case "$*" in *private*) echo "ERROR: [youtube] abc: Private video"; exit 1 ;; esac
+    echo '{"id":"abc","title":"Ma vidéo","channel":"Chaîne","duration":61.6,"thumbnail":"https://img/abc.jpg","webpage_url":"https://example.com/abc","extractor_key":"Youtube"}' ;;
+  *)
+    echo "[info] abc: Downloading 1 format(s)"
+    echo "MSCPROGRESS|512|NA|1024|100.5|5"
+    echo "MSCPROGRESS|1024|1024|NA|NA|0"
+    echo "MSCFILE|/tmp/Ma vidéo [abc].mp4" ;;
+esac

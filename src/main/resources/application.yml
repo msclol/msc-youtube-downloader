@@ -1,0 +1,16 @@
+spring:
+  application:
+    name: msc-youtube-downloader
+
+server:
+  # Uniquement accessible depuis ta machine
+  address: 127.0.0.1
+  port: 8080
+
+downloader:
+  # Nom ou chemin absolu des outils. Un simple nom est cherché dans le PATH,
+  # puis dans /opt/homebrew/bin (Mac Apple Silicon) et /usr/local/bin.
+  yt-dlp: yt-dlp
+  ffmpeg: ffmpeg
+  # Dossier où arrivent les fichiers téléchargés
+  download-dir: ${user.home}/Downloads/MSC-Downloader
