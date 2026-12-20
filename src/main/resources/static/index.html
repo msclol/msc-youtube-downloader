@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>MSC Downloader</title>
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="glow glow-1" aria-hidden="true"></div>
+<div class="glow glow-2" aria-hidden="true"></div>
+
+<header>
+  <div class="brand">
+    <div class="logo" aria-hidden="true">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/>
+      </svg>
+    </div>
+    <div>
+      <h1>MSC <span class="gradient-text">Downloader</span></h1>
+      <p class="subtitle">Colle un lien YouTube ou d'un autre site, choisis le format, c'est parti.</p>
+    </div>
+  </div>
+</header>
+
+<main>
+  <div id="tools-warning" class="warning" hidden></div>
+
+  <form id="url-form" class="card url-card">
+    <label for="url" class="sr-only">Lien de la vidéo</label>
+    <svg class="url-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/>
+      <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>
+    </svg>
+    <input id="url" type="url" placeholder="https://www.youtube.com/watch?v=…" required autocomplete="off">
+    <button id="paste" type="button" class="ghost" title="Coller depuis le presse-papiers">Coller</button>
+    <button id="analyze" type="submit" class="primary">Analyser</button>
+  </form>
+  <p id="info-error" class="error" hidden></p>
+
+  <section id="preview" class="card" hidden>
+    <div class="preview-head">
+      <div class="thumb-box"><img id="thumb" alt=""></div>
+      <div class="preview-text">
+        <span id="site" class="badge"></span>
+        <h2 id="title"></h2>
+        <p id="meta" class="muted"></p>
+      </div>
+    </div>
+
+    <div class="modes" role="tablist" data-active="0">
+      <span class="mode-pill" aria-hidden="true"></span>
+      <button type="button" class="mode active" data-mode="AUTO" role="tab">✨ <span class="long">Meilleure qualité</span><span class="short">Auto</span></button>
+      <button type="button" class="mode" data-mode="VIDEO" role="tab">🎬 Vidéo</button>
+      <button type="button" class="mode" data-mode="AUDIO" role="tab">🎧 <span class="long">Audio seul</span><span class="short">Audio</span></button>
+    </div>
+
+    <div class="options" data-for="AUTO">
+      <p class="muted">La meilleure image et le meilleur son disponibles, sans aucun réglage.</p>
+    </div>
+
+    <div class="options" data-for="VIDEO" hidden>
+      <label>Résolution
+        <select id="height"></select>
+      </label>
+      <label>Format
+        <select id="container">
+          <option value="MP4">MP4 (lisible partout)</option>
+          <option value="WEBM">WebM</option>
+          <option value="MKV">MKV</option>
+        </select>
+      </label>
+      <label>Codec
+        <select id="codec"></select>
+      </label>
+      <label class="switch" id="hdr-label">
+        <input id="hdr" type="checkbox">
+        <span class="switch-track" aria-hidden="true"><span class="switch-thumb"></span></span>
+        HDR si disponible
+      </label>
+      <p id="codec-hint" class="muted small"></p>
+    </div>
+
+    <div class="options" data-for="AUDIO" hidden>
+      <label>Format audio
+        <select id="audio-format">
+          <option value="MP3">MP3 (compatible partout)</option>
+          <option value="M4A">M4A / AAC (Apple)</option>
+          <option value="OPUS">Opus (le plus efficace)</option>
+          <option value="FLAC">FLAC (sans perte)</option>
+          <option value="WAV">WAV (non compressé)</option>
+        </select>
+      </label>
+      <p id="audio-hint" class="muted small"></p>
+    </div>
+
+    <button id="download" type="button" class="primary big">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/>
+      </svg>
+      Télécharger
+    </button>
+  </section>
+
+  <section class="jobs-section">
+    <div class="jobs-head">
+      <h2>Téléchargements</h2>
+      <button id="clear" type="button" class="ghost small-btn">Effacer les terminés</button>
+    </div>
+    <div id="no-jobs" class="empty">
+      <div class="empty-icon" aria-hidden="true">⬇</div>
+      Aucun téléchargement pour l'instant.
+    </div>
+    <ul id="jobs"></ul>
+    <p id="download-dir" class="muted small center"></p>
+  </section>
+</main>
+
+<template id="job-template">
+  <li class="job card">
+    <div class="job-thumb-box"><img class="job-thumb" alt=""></div>
+    <div class="job-body">
+      <div class="job-title"></div>
+      <div class="job-format small"></div>
+      <div class="bar"><div class="bar-fill"></div></div>
+      <div class="job-status small"></div>
+    </div>
+    <div class="job-actions">
+      <a class="save" hidden>Enregistrer</a>
+      <button type="button" class="cancel ghost small-btn">Annuler</button>
+    </div>
+  </li>
+</template>
+
+<script src="app.js"></script>
+</body>
+</html>
