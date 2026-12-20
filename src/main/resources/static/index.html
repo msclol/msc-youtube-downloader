@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>MSC Downloader</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <h1>MSC Downloader</h1>
+  <p class="subtitle">Colle un lien YouTube (ou d'un autre site), choisis le format, télécharge.</p>
+</header>
+
+<main>
+  <div id="tools-warning" class="warning" hidden></div>
+
+  <form id="url-form" class="card">
+    <label for="url" class="sr-only">Lien de la vidéo</label>
+    <input id="url" type="url" placeholder="https://www.youtube.com/watch?v=..." required autocomplete="off">
+    <button id="analyze" type="submit">Analyser</button>
+  </form>
+  <p id="info-error" class="error" hidden></p>
+
+  <section id="preview" class="card" hidden>
+    <div class="preview-head">
+      <img id="thumb" alt="">
+      <div>
+        <h2 id="title"></h2>
+        <p id="meta" class="muted"></p>
+      </div>
+    </div>
+
+    <div class="modes" role="tablist">
+      <button type="button" class="mode active" data-mode="AUTO" role="tab">Meilleure qualité</button>
+      <button type="button" class="mode" data-mode="VIDEO" role="tab">Vidéo</button>
+      <button type="button" class="mode" data-mode="AUDIO" role="tab">Audio seul</button>
+    </div>
+
+    <div class="options" data-for="AUTO">
+      <p class="muted">La meilleure image et le meilleur son disponibles, sans réglage.</p>
+    </div>
+
+    <div class="options" data-for="VIDEO" hidden>
+      <label>Résolution
+        <select id="height"></select>
+      </label>
+      <label>Format
+        <select id="container">
+          <option value="MP4">MP4 (lisible partout)</option>
+          <option value="WEBM">WebM</option>
+          <option value="MKV">MKV</option>
+        </select>
+      </label>
+      <label>Codec
+        <select id="codec"></select>
+      </label>
+      <label class="check" id="hdr-label">
+        <input id="hdr" type="checkbox"> HDR si disponible
+      </label>
+      <p id="codec-hint" class="muted small"></p>
+    </div>
+
+    <div class="options" data-for="AUDIO" hidden>
+      <label>Format audio
+        <select id="audio-format">
+          <option value="MP3">MP3 (compatible partout)</option>
+          <option value="M4A">M4A / AAC (Apple)</option>
+          <option value="OPUS">Opus (le plus efficace)</option>
+          <option value="FLAC">FLAC (sans perte)</option>
+          <option value="WAV">WAV (non compressé)</option>
+        </select>
+      </label>
+      <p id="audio-hint" class="muted small"></p>
+    </div>
+
+    <button id="download" type="button" class="primary">Télécharger</button>
+  </section>
+
+  <section>
+    <div class="jobs-head">
+      <h2>Téléchargements</h2>
+      <button id="clear" type="button" class="link">Effacer les terminés</button>
+    </div>
+    <p id="no-jobs" class="muted">Aucun téléchargement pour l'instant.</p>
+    <ul id="jobs"></ul>
+    <p id="download-dir" class="muted small"></p>
+  </section>
+</main>
+
+<template id="job-template">
+  <li class="job card">
+    <div class="job-thumb-box"><img class="job-thumb" alt=""></div>
+    <div class="job-body">
+      <div class="job-title"></div>
+      <div class="job-format muted small"></div>
+      <div class="bar"><div class="bar-fill"></div></div>
+      <div class="job-status small"></div>
+    </div>
+    <div class="job-actions">
+      <a class="save" hidden>Enregistrer</a>
+      <button type="button" class="cancel link">Annuler</button>
+    </div>
+  </li>
+</template>
+
+<script src="app.js"></script>
+</body>
+</html>

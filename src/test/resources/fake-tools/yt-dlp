@@ -4,10 +4,22 @@ case "$*" in
   *--version*) echo "2099.01.01" ;;
   *--dump-single-json*)
     case "$*" in *private*) echo "ERROR: [youtube] abc: Private video"; exit 1 ;; esac
-    echo '{"id":"abc","title":"Ma vidéo","channel":"Chaîne","duration":61.6,"thumbnail":"https://img/abc.jpg","webpage_url":"https://example.com/abc","extractor_key":"Youtube"}' ;;
+    echo '{"id":"abc","title":"Ma vidéo","channel":"Chaîne","duration":61.6,"thumbnail":"https://img/abc.jpg","webpage_url":"https://example.com/abc","extractor_key":"Youtube","formats":[{"vcodec":"none","acodec":"opus"},{"vcodec":"avc1.640028","height":1080,"dynamic_range":"SDR"},{"vcodec":"vp09.00.51.08","height":2160,"dynamic_range":"SDR"},{"vcodec":"vp09.02.51.10","height":2160,"dynamic_range":"HDR10"},{"vcodec":"av01.0.08M.08","height":720}]}' ;;
+  *slow*)
+    echo "MSCPROGRESS|10|1000|NA|10|99"
+    sleep 30 ;;
+  *broken*)
+    echo "ERROR: [generic] Unable to download webpage"
+    exit 1 ;;
   *)
-    echo "[info] abc: Downloading 1 format(s)"
+    # Retrouve le dossier passé à --paths et y crée le fichier final
+    dir=""; prev=""
+    for arg in "$@"; do [ "$prev" = "--paths" ] && dir="$arg"; prev="$arg"; done
+    mkdir -p "$dir" && echo "contenu" > "$dir/Ma vidéo [abc].mp4"
     echo "MSCPROGRESS|512|NA|1024|100.5|5"
     echo "MSCPROGRESS|1024|1024|NA|NA|0"
-    echo "MSCFILE|/tmp/Ma vidéo [abc].mp4" ;;
+    echo "MSCPROGRESS|100|200|NA|NA|1"
+    echo "MSCPOST|Merger|started"
+    echo "MSCPOST|Merger|finished"
+    echo "MSCFILE|$dir/Ma vidéo [abc].mp4" ;;
 esac
