@@ -42,6 +42,18 @@ $('url-form').addEventListener('submit', (event) => {
 
 $('url').addEventListener('paste', () => setTimeout(analyze, 0));
 
+$('paste').addEventListener('click', async () => {
+  try {
+    const text = (await navigator.clipboard.readText()).trim();
+    if (text) {
+      $('url').value = text;
+      analyze();
+    }
+  } catch {
+    $('url').focus(); // le navigateur a refusé l'accès au presse-papiers : Cmd+V reste possible
+  }
+});
+
 async function analyze() {
   const url = $('url').value.trim();
   if (!url || $('analyze').disabled) return;
@@ -73,7 +85,8 @@ function showPreview(info) {
   if (thumbUrl) $('thumb').src = thumbUrl; else $('thumb').removeAttribute('src');
   $('thumb').hidden = !thumbUrl;
   $('title').textContent = info.title || 'Sans titre';
-  $('meta').textContent = [info.uploader, formatDuration(info.durationSeconds), info.site]
+  $('site').textContent = info.site || '';
+  $('meta').textContent = [info.uploader, formatDuration(info.durationSeconds)]
     .filter(Boolean).join(' · ');
 
   const height = $('height');
@@ -96,7 +109,9 @@ function showPreview(info) {
 document.querySelectorAll('.mode').forEach((button) => {
   button.addEventListener('click', () => {
     mode = button.dataset.mode;
-    document.querySelectorAll('.mode').forEach((b) => b.classList.toggle('active', b === button));
+    const buttons = [...document.querySelectorAll('.mode')];
+    buttons.forEach((b) => b.classList.toggle('active', b === button));
+    document.querySelector('.modes').dataset.active = String(buttons.indexOf(button));
     document.querySelectorAll('.options').forEach((o) => { o.hidden = o.dataset.for !== mode; });
   });
 });
