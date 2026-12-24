@@ -25,14 +25,18 @@ import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
 import com.msc.ytdownloader.job.DownloadJobService;
 import com.msc.ytdownloader.job.JobView;
+import com.msc.ytdownloader.ytdlp.DownloadTarget;
 import com.msc.ytdownloader.ytdlp.FormatOptions;
-import com.msc.ytdownloader.ytdlp.VideoInfo;
+import com.msc.ytdownloader.ytdlp.MediaInfo;
 import com.msc.ytdownloader.ytdlp.YtDlpException;
 import com.msc.ytdownloader.ytdlp.YtDlpService;
 
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Size;
 
 /** API utilisée par la page web. */
 @RestController
@@ -58,9 +62,10 @@ public class ApiController {
         return status;
     }
 
+    /** Analyse un lien : vidéo seule ou playlist. */
     @PostMapping("/info")
-    public VideoInfo info(@Valid @RequestBody InfoRequest request) {
-        return ytDlp.fetchInfo(request.url().trim());
+    public MediaInfo info(@Valid @RequestBody InfoRequest request) {
+        return ytDlp.analyze(request.url().trim(), request.videoOnly());
     }
 
     @GetMapping("/jobs")
@@ -70,8 +75,35 @@ public class ApiController {
 
     @PostMapping("/jobs")
     public ResponseEntity<JobView> download(@Valid @RequestBody DownloadRequest request) {
-        JobView job = jobs.submit(request.url().trim(), request.title(), request.thumbnailUrl(), request.options());
+        DownloadTarget target = new DownloadTarget(request.url().trim(), request.playlistItem(), null, null);
+        JobView job = jobs.submit(target, request.title(), request.thumbnailUrl(), request.options());
         return ResponseEntity.status(HttpStatus.ACCEPTED).body(job);
+    }
+
+    /**
+     * Télécharge une sélection de vidéos d'une playlist, une par une (deux à la fois),
+     * dans un sous-dossier au nom de la playlist si demandé.
+     */
+    @PostMapping("/jobs/playlist")
+    public ResponseEntity<List<JobView>> downloadPlaylist(@Valid @RequestBody PlaylistRequest request) {
+        String folder = request.useFolder() ? request.title() : null;
+        int digits = Math.max(2, String.valueOf(request.items().stream()
+                .mapToInt(PlaylistItem::index).max().orElse(1)).length());
+        List<JobView> created = request.items().stream()
+                .map(item -> {
+                    // Lien direct quand le site en donne un, sinon la playlist et le numéro de la vidéo
+                    DownloadTarget target = item.url() != null && !item.url().isBlank()
+                            ? new DownloadTarget(item.url().trim(), null, folder, prefix(item, digits, folder))
+                            : new DownloadTarget(request.url().trim(), item.index(), folder, prefix(item, digits, folder));
+                    return jobs.submit(target, item.title(), item.thumbnailUrl(), request.options());
+                })
+                .toList();
+        return ResponseEntity.status(HttpStatus.ACCEPTED).body(created);
+    }
+
+    /** Dans un dossier de playlist, les fichiers commencent par leur numéro pour garder l'ordre. */
+    private static String prefix(PlaylistItem item, int digits, String folder) {
+        return folder == null ? null : String.format("%0" + digits + "d - ", item.index());
     }
 
     @DeleteMapping("/jobs/{id}")
@@ -115,10 +147,18 @@ public class ApiController {
         return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
     }
 
-    public record InfoRequest(@NotBlank String url) {
+    /** @param videoOnly pour un lien « vidéo dans une playlist », ne lire que la vidéo */
+    public record InfoRequest(@NotBlank String url, boolean videoOnly) {
     }
 
-    public record DownloadRequest(@NotBlank String url, String title, String thumbnailUrl,
-            @NotNull FormatOptions options) {
+    public record DownloadRequest(@NotBlank String url, @Min(1) Integer playlistItem, String title,
+            String thumbnailUrl, @NotNull FormatOptions options) {
+    }
+
+    public record PlaylistRequest(@NotBlank String url, String title, boolean useFolder,
+            @NotEmpty @Size(max = 5000) List<@Valid PlaylistItem> items, @NotNull FormatOptions options) {
+    }
+
+    public record PlaylistItem(@Min(1) int index, String url, String title, String thumbnailUrl) {
     }
 }

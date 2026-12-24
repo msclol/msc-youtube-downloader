@@ -40,14 +40,39 @@
   </form>
   <p id="info-error" class="error" hidden></p>
 
+  <div id="list-hint" class="hint card" hidden>
+    <span id="list-hint-text"></span>
+    <button id="list-hint-action" type="button" class="ghost small-btn"></button>
+  </div>
+
   <section id="preview" class="card" hidden>
-    <div class="preview-head">
+    <div id="video-head" class="preview-head">
       <div class="thumb-box"><img id="thumb" alt=""></div>
       <div class="preview-text">
         <span id="site" class="badge"></span>
         <h2 id="title"></h2>
         <p id="meta" class="muted"></p>
       </div>
+    </div>
+
+    <div id="playlist-head" hidden>
+      <div class="playlist-title">
+        <div class="playlist-icon" aria-hidden="true">☰</div>
+        <div class="preview-text">
+          <span id="pl-site" class="badge"></span>
+          <h2 id="pl-title"></h2>
+          <p id="pl-meta" class="muted"></p>
+        </div>
+      </div>
+      <div class="pl-toolbar">
+        <label class="check-all"><input id="pl-all" type="checkbox" checked> <span id="pl-count"></span></label>
+        <label class="switch inline" id="pl-folder-label">
+          <input id="pl-folder" type="checkbox" checked>
+          <span class="switch-track" aria-hidden="true"><span class="switch-thumb"></span></span>
+          <span>Ranger dans un dossier</span>
+        </label>
+      </div>
+      <ul id="pl-entries" class="pl-entries"></ul>
     </div>
 
     <div class="modes" role="tablist" data-active="0">
@@ -100,20 +125,40 @@
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
         <path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/>
       </svg>
-      Télécharger
+      <span id="download-label">Télécharger</span>
     </button>
   </section>
 
   <section class="jobs-section">
     <div class="jobs-head">
-      <h2>Téléchargements</h2>
+      <div class="tabs" role="tablist">
+        <button type="button" class="tab active" data-tab="jobs" role="tab">En cours <span id="jobs-badge" class="count" hidden></span></button>
+        <button type="button" class="tab" data-tab="history" role="tab">Historique</button>
+      </div>
       <button id="clear" type="button" class="ghost small-btn">Effacer les terminés</button>
     </div>
-    <div id="no-jobs" class="empty">
-      <div class="empty-icon" aria-hidden="true">⬇</div>
-      Aucun téléchargement pour l'instant.
+
+    <div id="tab-jobs">
+      <div id="no-jobs" class="empty">
+        <div class="empty-icon" aria-hidden="true">⬇</div>
+        Aucun téléchargement en cours.
+      </div>
+      <ul id="jobs"></ul>
     </div>
-    <ul id="jobs"></ul>
+
+    <div id="tab-history" hidden>
+      <div class="history-bar">
+        <input id="history-search" type="search" placeholder="Rechercher un titre, un lien, une playlist…" autocomplete="off">
+        <button id="history-clear" type="button" class="ghost small-btn">Vider l'historique</button>
+      </div>
+      <div id="no-history" class="empty" hidden>
+        <div class="empty-icon" aria-hidden="true">🕘</div>
+        <span id="no-history-text">L'historique est vide.</span>
+      </div>
+      <ul id="history"></ul>
+      <button id="history-more" type="button" class="ghost more" hidden>Voir plus</button>
+    </div>
+
     <p id="download-dir" class="muted small center"></p>
   </section>
 </main>
@@ -130,6 +175,35 @@
     <div class="job-actions">
       <a class="save" hidden>Enregistrer</a>
       <button type="button" class="cancel ghost small-btn">Annuler</button>
+    </div>
+  </li>
+</template>
+
+<template id="entry-template">
+  <li class="pl-entry">
+    <label>
+      <input type="checkbox" checked>
+      <span class="pl-index"></span>
+      <span class="pl-thumb"><img alt=""></span>
+      <span class="pl-text"><span class="pl-name"></span><span class="pl-duration muted small"></span></span>
+    </label>
+  </li>
+</template>
+
+<template id="history-template">
+  <li class="job card history-item">
+    <div class="job-thumb-box"><img class="job-thumb" alt=""></div>
+    <div class="job-body">
+      <div class="job-title"></div>
+      <div class="job-format small"></div>
+      <div class="history-status small"></div>
+    </div>
+    <div class="job-actions">
+      <a class="save small-save" hidden>Enregistrer</a>
+      <div class="row-actions">
+        <button type="button" class="redo ghost small-btn" title="Retélécharger avec les mêmes réglages">Retélécharger</button>
+        <button type="button" class="remove ghost small-btn" title="Retirer de l'historique (le fichier est conservé)" aria-label="Retirer de l'historique">✕</button>
+      </div>
     </div>
   </li>
 </template>

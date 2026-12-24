@@ -17,6 +17,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
 import com.msc.ytdownloader.job.DownloadJobService;
+import com.msc.ytdownloader.ytdlp.DownloadTarget;
 import com.msc.ytdownloader.ytdlp.FormatOptions;
 import com.msc.ytdownloader.ytdlp.YtDlpException;
 import com.msc.ytdownloader.ytdlp.YtDlpService;
@@ -39,8 +40,32 @@ class ApiControllerTest {
                         .content("{\"url\":\" https://x \",\"options\":{\"mode\":\"AUDIO\",\"audioFormat\":\"OPUS\"}}"))
                 .andExpect(status().isAccepted());
 
-        verify(jobs).submit(eq("https://x"), isNull(), isNull(),
+        verify(jobs).submit(eq(DownloadTarget.video("https://x")), isNull(), isNull(),
                 eq(FormatOptions.audio(FormatOptions.AudioFormat.OPUS)));
+    }
+
+    @Test
+    void createsOneJobPerPlaylistItemInAFolder() throws Exception {
+        mvc.perform(post("/api/jobs/playlist").contentType(MediaType.APPLICATION_JSON).content("""
+                        {"url":"https://example.com/pl","title":"Mix: été","useFolder":true,
+                         "options":{"mode":"AUDIO","audioFormat":"MP3"},
+                         "items":[{"index":3,"url":"https://example.com/v3","title":"Trois"},
+                                  {"index":12,"title":"Douze"}]}
+                        """))
+                .andExpect(status().isAccepted());
+
+        var options = FormatOptions.audio(FormatOptions.AudioFormat.MP3);
+        verify(jobs).submit(eq(new DownloadTarget("https://example.com/v3", null, "Mix été", "03 - ")),
+                eq("Trois"), isNull(), eq(options));
+        verify(jobs).submit(eq(new DownloadTarget("https://example.com/pl", 12, "Mix été", "12 - ")),
+                eq("Douze"), isNull(), eq(options));
+    }
+
+    @Test
+    void rejectsEmptyPlaylistSelection() throws Exception {
+        mvc.perform(post("/api/jobs/playlist").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"url\":\"https://x\",\"items\":[],\"options\":{\"mode\":\"AUTO\"}}"))
+                .andExpect(status().isBadRequest());
     }
 
     @Test
@@ -52,7 +77,7 @@ class ApiControllerTest {
 
     @Test
     void returnsYtDlpErrorMessage() throws Exception {
-        when(ytDlp.fetchInfo(any())).thenThrow(new YtDlpException("ERROR: Private video"));
+        when(ytDlp.analyze(any(), eq(false))).thenThrow(new YtDlpException("ERROR: Private video"));
 
         mvc.perform(post("/api/info").contentType(MediaType.APPLICATION_JSON).content("{\"url\":\"https://x\"}"))
                 .andExpect(status().isBadGateway())

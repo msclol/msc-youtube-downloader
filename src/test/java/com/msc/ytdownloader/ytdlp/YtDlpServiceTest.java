@@ -66,7 +66,7 @@ class YtDlpServiceTest {
     void downloadsAndReportsProgressAndPostProcessing() {
         List<DownloadEvent> events = new ArrayList<>();
 
-        Path file = service.download("https://example.com/abc", FormatOptions.auto(), events::add, p -> { });
+        Path file = service.download(DownloadTarget.video("https://example.com/abc"), FormatOptions.auto(), events::add, p -> { });
 
         assertThat(file).isEqualTo(downloadDir.resolve("Ma vidéo [abc].mp4")).exists();
         assertThat(events).filteredOn(DownloadEvent.Progress.class::isInstance)
@@ -78,8 +78,8 @@ class YtDlpServiceTest {
 
     @Test
     void neverOverwritesAnExistingFile() {
-        Path first = service.download("https://example.com/abc", FormatOptions.auto(), e -> { }, p -> { });
-        Path second = service.download("https://example.com/abc", FormatOptions.auto(), e -> { }, p -> { });
+        Path first = service.download(DownloadTarget.video("https://example.com/abc"), FormatOptions.auto(), e -> { }, p -> { });
+        Path second = service.download(DownloadTarget.video("https://example.com/abc"), FormatOptions.auto(), e -> { }, p -> { });
 
         assertThat(first).hasFileName("Ma vidéo [abc].mp4").exists();
         assertThat(second).hasFileName("Ma vidéo [abc] (2).mp4").exists();
@@ -87,11 +87,55 @@ class YtDlpServiceTest {
 
     @Test
     void buildsAudioCommand() {
-        List<String> command = service.buildDownloadCommand("https://x", FormatOptions.audio(AudioFormat.OPUS),
-                downloadDir.resolve("work"));
+        List<String> command = service.buildDownloadCommand(DownloadTarget.video("https://x"),
+                FormatOptions.audio(AudioFormat.OPUS), downloadDir.resolve("work"));
 
         assertThat(command).contains("--extract-audio", "opus").endsWith("--", "https://x");
         assertThat(command).containsSequence("--paths", downloadDir.resolve("work").toString());
+    }
+
+    @Test
+    void readsPlaylistEntries() {
+        MediaInfo info = service.analyze("https://example.com/watch?v=v1&list=PL1", false);
+
+        assertThat(info.type()).isEqualTo("playlist");
+        PlaylistInfo playlist = info.playlist();
+        assertThat(playlist.title()).isEqualTo("Ma playlist");
+        assertThat(playlist.uploader()).isEqualTo("Chaîne");
+        assertThat(playlist.entries()).extracting(PlaylistInfo.Entry::index).containsExactly(1, 2, 3);
+        assertThat(playlist.entries().get(0).url()).isEqualTo("https://example.com/watch?v=v1");
+        assertThat(playlist.entries().get(0).thumbnailUrl()).isEqualTo("https://img/big.jpg");
+        assertThat(playlist.entries().get(0).durationSeconds()).isEqualTo(10L);
+        // Vidéo intégrée sans lien propre : elle sera téléchargée via la playlist et son numéro
+        assertThat(playlist.entries().get(1).url()).isNull();
+        assertThat(playlist.entries().get(2).title()).isEqualTo("Vidéo 3");
+    }
+
+    @Test
+    void readsOnlyTheVideoWhenAsked() {
+        MediaInfo info = service.analyze("https://example.com/watch?v=v1&list=PL1", true);
+
+        assertThat(info.type()).isEqualTo("video");
+        assertThat(info.video().title()).isEqualTo("Ma vidéo");
+    }
+
+    @Test
+    void downloadsPlaylistItemIntoSubfolderWithPrefix() {
+        DownloadTarget target = new DownloadTarget("https://example.com/pl", 2, "Ma/playlist: 2026", "02 - ");
+
+        List<String> command = service.buildDownloadCommand(target, FormatOptions.auto(), downloadDir);
+        Path file = service.download(target, FormatOptions.auto(), e -> { }, p -> { });
+
+        assertThat(command).containsSequence("--yes-playlist", "--playlist-items", "2").doesNotContain("--no-playlist");
+        assertThat(command).anyMatch(arg -> arg.startsWith("02 - %(title)s"));
+        assertThat(file.getParent()).isEqualTo(downloadDir.resolve("Ma playlist 2026"));
+    }
+
+    @Test
+    void cleansFolderNames() {
+        assertThat(DownloadTarget.safeFolderName("../../etc")).isEqualTo("etc");
+        assertThat(DownloadTarget.safeFolderName("  ...  ")).isNull();
+        assertThat(DownloadTarget.safeFolderName("Mix: 100% <rock>")).isEqualTo("Mix 100% rock");
     }
 
     @Test

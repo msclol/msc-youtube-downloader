@@ -80,14 +80,78 @@ public class YtDlpService {
         return lines.isEmpty() ? "inconnue" : lines.getFirst().trim();
     }
 
-    /** Lit le titre, la miniature, les résolutions disponibles... sans rien télécharger. */
+    /** Lit le titre, la miniature, les résolutions disponibles... d'une vidéo seule. */
     public VideoInfo fetchInfo(String url) {
-        List<String> command = List.of(ytDlp(), "--dump-single-json", "--no-playlist", "--no-warnings", "--", url);
+        MediaInfo info = analyze(url, true);
+        return info.video();
+    }
+
+    /**
+     * Analyse un lien sans rien télécharger.
+     *
+     * @param videoOnly pour un lien qui désigne une vidéo dans une playlist (YouTube « watch?v=…&list=… ») :
+     *                  {@code true} ne lit que la vidéo, {@code false} lit toute la playlist
+     */
+    public MediaInfo analyze(String url, boolean videoOnly) {
+        List<String> command = new ArrayList<>(List.of(ytDlp(), "--dump-single-json", "--flat-playlist",
+                "--no-warnings"));
+        command.add(videoOnly ? "--no-playlist" : "--yes-playlist");
+        command.addAll(List.of("--", url));
         String json = run(command, line -> { }, process -> { }).stream()
                 .filter(line -> line.startsWith("{"))
                 .findFirst()
                 .orElseThrow(() -> new YtDlpException("Réponse inattendue de yt-dlp pour " + url));
-        return parseInfo(objectMapper.readTree(json), url);
+        JsonNode node = objectMapper.readTree(json);
+        String type = text(node, "_type");
+        if ("playlist".equals(type) || "multi_video".equals(type)) {
+            return MediaInfo.of(parsePlaylist(node, url));
+        }
+        return MediaInfo.of(parseInfo(node, url));
+    }
+
+    PlaylistInfo parsePlaylist(JsonNode node, String url) {
+        List<PlaylistInfo.Entry> entries = new ArrayList<>();
+        JsonNode items = node.get("entries");
+        if (items != null && items.isArray()) {
+            int index = 0;
+            for (JsonNode item : items) {
+                index++;
+                // Une entrée "url" pointe vers la page de la vidéo ; les autres (vidéos intégrées
+                // dans une page) se téléchargent via la playlist et leur numéro.
+                String entryUrl = "url".equals(text(item, "_type")) || item.hasNonNull("ie_key")
+                        ? text(item, "url") : null;
+                if (entryUrl != null && !entryUrl.matches("(?i)^https?://.*")) {
+                    entryUrl = null;
+                }
+                entries.add(new PlaylistInfo.Entry(
+                        index,
+                        text(item, "id"),
+                        Optional.ofNullable(text(item, "title")).orElse("Vidéo " + index),
+                        entryUrl,
+                        item.hasNonNull("duration") ? Math.round(item.get("duration").asDouble()) : null,
+                        thumbnail(item)));
+            }
+        }
+        return new PlaylistInfo(
+                text(node, "id"),
+                Optional.ofNullable(text(node, "title")).orElse("Playlist"),
+                Optional.ofNullable(text(node, "uploader")).orElse(text(node, "channel")),
+                Optional.ofNullable(text(node, "webpage_url")).orElse(url),
+                text(node, "extractor_key"),
+                entries);
+    }
+
+    /** La miniature d'une entrée : le champ "thumbnail", sinon la plus grande de "thumbnails". */
+    private static String thumbnail(JsonNode item) {
+        String direct = text(item, "thumbnail");
+        if (direct != null) {
+            return direct;
+        }
+        JsonNode thumbnails = item.get("thumbnails");
+        if (thumbnails == null || !thumbnails.isArray() || thumbnails.isEmpty()) {
+            return null;
+        }
+        return text(thumbnails.get(thumbnails.size() - 1), "url");
     }
 
     VideoInfo parseInfo(JsonNode node, String url) {
@@ -142,9 +206,11 @@ public class YtDlpService {
      * @param onProcess reçoit le processus yt-dlp dès son lancement, pour pouvoir l'annuler
      * @return le chemin du fichier final
      */
-    public Path download(String url, FormatOptions options, Consumer<DownloadEvent> onEvent,
+    public Path download(DownloadTarget target, FormatOptions options, Consumer<DownloadEvent> onEvent,
             Consumer<Process> onProcess) {
-        Path dir = properties.downloadDir();
+        Path dir = target.subfolder() == null
+                ? properties.downloadDir()
+                : properties.downloadDir().resolve(target.subfolder());
         try {
             Files.createDirectories(dir);
         } catch (IOException e) {
@@ -154,10 +220,10 @@ public class YtDlpService {
         // Chaque téléchargement travaille dans son propre dossier : deux téléchargements de la même
         // vidéo (MP4 puis MKV par exemple) ne réutilisent ni ne suppriment le fichier de l'autre.
         // Le fichier final est ensuite déplacé dans le dossier de téléchargement.
-        Path work = dir.resolve(WORK_DIR).resolve(UUID.randomUUID().toString());
+        Path work = properties.downloadDir().resolve(WORK_DIR).resolve(UUID.randomUUID().toString());
         List<String> files = new ArrayList<>();
         try {
-            run(buildDownloadCommand(url, options, work), line -> {
+            run(buildDownloadCommand(target, options, work), line -> {
                 if (line.startsWith(PROGRESS_PREFIX)) {
                     parseProgress(line).map(DownloadEvent.Progress::new).ifPresent(onEvent);
                 } else if (line.startsWith(POSTPROCESS_PREFIX)) {
@@ -167,7 +233,7 @@ public class YtDlpService {
                 }
             }, onProcess);
             if (files.isEmpty()) {
-                throw new YtDlpException("yt-dlp n'a indiqué aucun fichier final pour " + url);
+                throw new YtDlpException("yt-dlp n'a indiqué aucun fichier final pour " + target.url());
             }
             return moveToDownloadDir(Path.of(files.getLast()), dir);
         } finally {
@@ -186,16 +252,26 @@ public class YtDlpService {
             target = dir.resolve(base + " (" + i + ")" + ext);
         }
         try {
+            Files.createDirectories(dir);
             return Files.move(file, target);
         } catch (IOException e) {
             throw new YtDlpException("Impossible de déplacer le fichier vers " + target, e);
         }
     }
 
-    List<String> buildDownloadCommand(String url, FormatOptions options, Path work) {
-        List<String> command = new ArrayList<>(List.of(
-                ytDlp(),
-                "--no-playlist",
+    List<String> buildDownloadCommand(DownloadTarget target, FormatOptions options, Path work) {
+        List<String> command = new ArrayList<>(List.of(ytDlp()));
+        if (target.playlistItem() == null) {
+            command.add("--no-playlist");
+        } else {
+            command.addAll(List.of("--yes-playlist", "--playlist-items", target.playlistItem().toString()));
+        }
+        String output = options.outputTemplate();
+        if (target.fileNamePrefix() != null) {
+            // "%" a un sens dans les modèles de yt-dlp : on le double
+            output = target.fileNamePrefix().replace("%", "%%") + output;
+        }
+        command.addAll(List.of(
                 "--newline",
                 "--progress",
                 "--progress-delta", "0.5",
@@ -205,10 +281,10 @@ public class YtDlpService {
                 "--print", "after_move:" + FILE_PREFIX + "%(filepath)s",
                 "--embed-metadata",
                 "--paths", work.toString(),
-                "--output", options.outputTemplate()));
+                "--output", output));
         ffmpegPath().ifPresent(ffmpeg -> command.addAll(List.of("--ffmpeg-location", ffmpeg.toString())));
         command.addAll(options.toYtDlpArgs());
-        command.addAll(List.of("--", url));
+        command.addAll(List.of("--", target.url()));
         return command;
     }
 
