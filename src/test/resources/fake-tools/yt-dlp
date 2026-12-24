@@ -4,6 +4,10 @@ case "$*" in
   *--version*) echo "2099.01.01" ;;
   *--dump-single-json*)
     case "$*" in *private*) echo "ERROR: [youtube] abc: Private video"; exit 1 ;; esac
+    case "$*" in *--yes-playlist*list=*)
+      echo '{"_type":"playlist","id":"PL1","title":"Ma playlist","channel":"Chaîne","webpage_url":"https://example.com/playlist?list=PL1","extractor_key":"YoutubeTab","entries":[{"_type":"url","ie_key":"Youtube","id":"v1","title":"Première","url":"https://example.com/watch?v=v1","duration":10,"thumbnails":[{"url":"https://img/small.jpg"},{"url":"https://img/big.jpg"}]},{"id":"v2","title":"Intégrée","formats":[]},{"_type":"url","ie_key":"Youtube","id":"v3","url":"https://example.com/watch?v=v3"}]}'
+      exit 0 ;;
+    esac
     echo '{"id":"abc","title":"Ma vidéo","channel":"Chaîne","duration":61.6,"thumbnail":"https://img/abc.jpg","webpage_url":"https://example.com/abc","extractor_key":"Youtube","formats":[{"vcodec":"none","acodec":"opus"},{"vcodec":"avc1.640028","height":1080,"dynamic_range":"SDR"},{"vcodec":"vp09.00.51.08","height":2160,"dynamic_range":"SDR"},{"vcodec":"vp09.02.51.10","height":2160,"dynamic_range":"HDR10"},{"vcodec":"av01.0.08M.08","height":720}]}' ;;
   *slow*)
     echo "MSCPROGRESS|10|1000|NA|10|99"

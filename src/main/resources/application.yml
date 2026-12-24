@@ -1,6 +1,19 @@
 spring:
   application:
     name: msc-youtube-downloader
+  datasource:
+    # Historique des téléchargements : un petit fichier dans le dossier de données
+    url: jdbc:h2:file:${downloader.data-dir}/historique
+    username: sa
+    password: ""
+  jackson:
+    deserialization:
+      # Un booléen ou un nombre absent du JSON prend sa valeur par défaut (false, 0)
+      fail-on-null-for-primitives: false
+  jpa:
+    hibernate:
+      ddl-auto: update
+    open-in-view: false
 
 server:
   # Uniquement accessible depuis ta machine
@@ -14,3 +27,5 @@ downloader:
   ffmpeg: ffmpeg
   # Dossier où arrivent les fichiers téléchargés
   download-dir: ${user.home}/Downloads/MSC-Downloader
+  # Données de l'application (historique)
+  data-dir: ${user.home}/.msc-downloader

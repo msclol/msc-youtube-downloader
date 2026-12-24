@@ -15,10 +15,12 @@ import java.util.concurrent.Executors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.DisposableBean;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
 import com.msc.ytdownloader.ytdlp.DownloadEvent;
+import com.msc.ytdownloader.ytdlp.DownloadTarget;
 import com.msc.ytdownloader.ytdlp.FormatOptions;
 import com.msc.ytdownloader.ytdlp.YtDlpException;
 import com.msc.ytdownloader.ytdlp.YtDlpService;
@@ -36,17 +38,19 @@ public class DownloadJobService implements DisposableBean {
     private static final int PARALLEL_DOWNLOADS = 2;
 
     private final YtDlpService ytDlp;
+    private final ApplicationEventPublisher events;
     private final ExecutorService executor = Executors.newFixedThreadPool(PARALLEL_DOWNLOADS,
             Thread.ofVirtual().name("download-", 1).factory());
     private final Map<String, DownloadJob> jobs = new ConcurrentHashMap<>();
     private final List<SseEmitter> subscribers = new CopyOnWriteArrayList<>();
 
-    public DownloadJobService(YtDlpService ytDlp) {
+    public DownloadJobService(YtDlpService ytDlp, ApplicationEventPublisher events) {
         this.ytDlp = ytDlp;
+        this.events = events;
     }
 
-    public JobView submit(String url, String title, String thumbnailUrl, FormatOptions options) {
-        DownloadJob job = new DownloadJob(UUID.randomUUID().toString(), url, title, thumbnailUrl, options);
+    public JobView submit(DownloadTarget target, String title, String thumbnailUrl, FormatOptions options) {
+        DownloadJob job = new DownloadJob(UUID.randomUUID().toString(), target, title, thumbnailUrl, options);
         jobs.put(job.id(), job);
         broadcast(job);
         executor.submit(() -> run(job));
@@ -95,7 +99,7 @@ public class DownloadJobService implements DisposableBean {
             return;
         }
         try {
-            Path file = ytDlp.download(job.url(), job.options(), event -> {
+            Path file = ytDlp.download(job.target(), job.options(), event -> {
                 switch (event) {
                     case DownloadEvent.Progress p -> job.progress(p.progress());
                     case DownloadEvent.PostProcessing p -> job.postProcessing(p.step());
@@ -112,10 +116,14 @@ public class DownloadJobService implements DisposableBean {
         } catch (YtDlpException e) {
             job.failed(e.getMessage());
         } catch (RuntimeException e) {
-            log.error("Téléchargement {} en échec", job.url(), e);
+            log.error("Téléchargement {} en échec", job.target().url(), e);
             job.failed("Erreur inattendue : " + e.getMessage());
         }
         broadcast(job);
+        if (job.status() != JobStatus.CANCELLED) {
+            events.publishEvent(new JobFinishedEvent(job.target(), job.title(), job.thumbnailUrl(), job.options(),
+                    job.status(), job.file(), job.error(), job.createdAt()));
+        }
     }
 
     private void broadcast(DownloadJob job) {

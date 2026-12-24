@@ -4,13 +4,14 @@ import java.nio.file.Path;
 import java.time.Instant;
 
 import com.msc.ytdownloader.ytdlp.DownloadProgress;
+import com.msc.ytdownloader.ytdlp.DownloadTarget;
 import com.msc.ytdownloader.ytdlp.FormatOptions;
 
 /** Un téléchargement et son état. Toutes les méthodes sont synchronisées : plusieurs threads y touchent. */
 class DownloadJob {
 
     private final String id;
-    private final String url;
+    private final DownloadTarget target;
     private final String title;
     private final String thumbnailUrl;
     private final FormatOptions options;
@@ -25,9 +26,9 @@ class DownloadJob {
     private String error;
     private Process process;
 
-    DownloadJob(String id, String url, String title, String thumbnailUrl, FormatOptions options) {
+    DownloadJob(String id, DownloadTarget target, String title, String thumbnailUrl, FormatOptions options) {
         this.id = id;
-        this.url = url;
+        this.target = target;
         this.title = title;
         this.thumbnailUrl = thumbnailUrl;
         this.options = options;
@@ -37,8 +38,24 @@ class DownloadJob {
         return id;
     }
 
-    String url() {
-        return url;
+    DownloadTarget target() {
+        return target;
+    }
+
+    String title() {
+        return title;
+    }
+
+    String thumbnailUrl() {
+        return thumbnailUrl;
+    }
+
+    Instant createdAt() {
+        return createdAt;
+    }
+
+    synchronized String error() {
+        return error;
     }
 
     FormatOptions options() {
@@ -118,7 +135,7 @@ class DownloadJob {
     }
 
     synchronized JobView view() {
-        return new JobView(id, url, title, thumbnailUrl, options, status, part,
+        return new JobView(id, target.url(), title, thumbnailUrl, target.subfolder(), options, status, part,
                 status == JobStatus.DONE ? 100 : progress == null ? -1 : progress.percent(),
                 progress == null ? null : progress.speedBytesPerSecond(),
                 progress == null ? null : progress.etaSeconds(),
